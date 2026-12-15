@@ -1,205 +1,158 @@
 import { useEffect, useState } from 'react'
+import {
+  BUILT_IN_ADDONS,
+  fetchAddonManifest,
+  getUserAddons,
+  isValidManifestUrl,
+  saveUserAddons,
+} from '../lib/addons.js'
 import '../styles/manageaddons.css'
-
-const API_URL =
-  import.meta.env.VITE_API_URL || 'https://damn-server.onrender.com'
 
 function ManageAddons() {
   const [addons, setAddons] = useState([])
   const [loading, setLoading] = useState(true)
   const [manifestUrl, setManifestUrl] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [deletingId, setDeletingId] = useState(null)
+  const [removingUrl, setRemovingUrl] = useState(null)
   const [error, setError] = useState('')
-
-  async function fetchAddons() {
-    setLoading(true)
-    setError('')
-
-    try {
-      const res = await fetch(`${API_URL}/api/addons`)
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.error || 'Failed to fetch addons')
-      }
-
-      const data = await res.json()
-
-      setAddons(Array.isArray(data) ? data : [])
-    } catch (err) {
-      console.error('Failed to fetch addons:', err)
-      setError(err.message || 'Failed to fetch addons')
-    } finally {
-      setLoading(false)
-    }
-  }
+  const [notice, setNotice] = useState('')
 
   useEffect(() => {
-    fetchAddons()
+    let active = true
+
+    async function loadAddons() {
+      const saved = getUserAddons()
+      const custom = await Promise.all(saved.map(async (addon) => {
+        try {
+          const manifest = await fetchAddonManifest(addon.manifestUrl)
+          return { ...addon, name: manifest.name, description: manifest.description || '', resources: manifest.resources || [] }
+        } catch {
+          return { ...addon, name: addon.name || new URL(addon.manifestUrl).hostname, unavailable: true }
+        }
+      }))
+      if (active) {
+        setAddons(custom)
+        setLoading(false)
+      }
+    }
+
+    loadAddons()
+    return () => { active = false }
   }, [])
 
-  async function handleSubmit(e) {
-    e.preventDefault()
-
+  async function handleSubmit(event) {
+    event.preventDefault()
     const url = manifestUrl.trim()
+    setError('')
+    setNotice('')
 
-    if (!url) {
-      setError('Please enter an addon manifest URL')
+    if (!isValidManifestUrl(url)) {
+      setError('Enter a secure HTTPS URL ending in /manifest.json.')
+      return
+    }
+    if ([...BUILT_IN_ADDONS, ...getUserAddons()].some((addon) => addon.manifestUrl === url)) {
+      setError('This addon is already installed.')
       return
     }
 
     setSubmitting(true)
-    setError('')
-
     try {
-      const res = await fetch(`${API_URL}/api/addons`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          manifest_url: url,
-        }),
-      })
-
-      const data = await res.json().catch(() => ({}))
-
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to add addon')
-      }
-
+      const manifest = await fetchAddonManifest(url)
+      const next = [...getUserAddons(), {
+        id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        name: manifest.name,
+        description: manifest.description || '',
+        manifestUrl: url,
+      }]
+      saveUserAddons(next)
+      setAddons((current) => [...current, next[next.length - 1]])
       setManifestUrl('')
-      await fetchAddons()
+      setNotice(`${manifest.name} added to this browser.`)
     } catch (err) {
-      console.error('Failed to add addon:', err)
-      setError(err.message || 'Failed to add addon')
+      setError(err.message || 'Could not install this addon. Check its URL and browser access.')
     } finally {
       setSubmitting(false)
     }
   }
 
-  async function handleDelete(id) {
-    if (deletingId) return
-
-    setDeletingId(id)
-    setError('')
-
-    try {
-      const res = await fetch(
-        `${API_URL}/api/addons/${id}`,
-        {
-          method: 'DELETE',
-        }
-      )
-
-      const data = await res.json().catch(() => ({}))
-
-      if (!res.ok) {
-        throw new Error(
-          data.error || 'Failed to remove addon'
-        )
-      }
-
-      setAddons((prev) =>
-        prev.filter((addon) => addon.id !== id)
-      )
-    } catch (err) {
-      console.error('Failed to delete addon:', err)
-      setError(err.message || 'Failed to remove addon')
-    } finally {
-      setDeletingId(null)
-    }
+  function handleRemove(addon) {
+    setRemovingUrl(addon.manifestUrl)
+    const next = getUserAddons().filter((item) => item.manifestUrl !== addon.manifestUrl)
+    saveUserAddons(next)
+    setAddons((current) => current.filter((item) => item.manifestUrl !== addon.manifestUrl))
+    setRemovingUrl(null)
   }
 
   return (
-    <div className="addons-page">
+    <main className="addons-page">
       <h1 className="addons-title">Manage Addons</h1>
+      <p className="addons-intro">DAMN includes two shared addons. You can add personal addons below; they are saved only in this browser.</p>
 
-      <form
-        className="addons-form"
-        onSubmit={handleSubmit}
-      >
-        <input
-          type="url"
-          className="addons-input"
-          placeholder="Paste a Stremio addon manifest URL..."
-          value={manifestUrl}
-          onChange={(e) => setManifestUrl(e.target.value)}
-          disabled={submitting}
-        />
-
-        <button
-          type="submit"
-          className="addons-submit"
-          disabled={submitting}
-        >
-          {submitting ? 'Adding...' : 'Add Addon'}
-        </button>
-      </form>
-
-      {error && (
-        <p
-          className="addons-error"
-          role="alert"
-        >
-          {error}
-        </p>
-      )}
-
-      {loading ? (
-        <div className="addon-card">
-          <div className="skeleton addon-skeleton-name" />
-          <div className="skeleton addon-skeleton-line" />
-        </div>
-      ) : addons.length === 0 ? (
-        <p className="addons-empty">
-          No addons installed yet.
-        </p>
-      ) : (
+      <section className="addons-section" aria-labelledby="builtin-addons-title">
+        <h2 id="builtin-addons-title" className="addons-section-title">Included with DAMN</h2>
         <div className="addons-list">
-          {addons.map((addon) => (
-            <div
-              key={addon.id}
-              className="addon-card"
-            >
+          {BUILT_IN_ADDONS.map((addon) => (
+            <article className="addon-card" key={addon.id}>
               <div className="addon-card-info">
-                <h3 className="addon-card-name">
-                  {addon.name}
-                </h3>
-
-                {addon.description && (
-                  <p className="addon-card-description">
-                    {addon.description}
-                  </p>
-                )}
-
-                <p className="addon-card-meta">
-                  {addon.category || 'Addon'}
-                  {addon.resources?.length
-                    ? ` · ${addon.resources.join(', ')}`
-                    : ''}
-                </p>
+                <h3 className="addon-card-name">{addon.name}</h3>
+                <p className="addon-card-meta">Built-in · Available to everyone</p>
+                <p className="addon-card-url">{addon.manifestUrl}</p>
               </div>
-
-              <button
-                className="addon-card-remove"
-                onClick={() =>
-                  handleDelete(addon.id)
-                }
-                disabled={
-                  deletingId === addon.id
-                }
-              >
-                {deletingId === addon.id
-                  ? 'Removing...'
-                  : 'Remove'}
-              </button>
-            </div>
+              <span className="addon-permanent-label">Permanent</span>
+            </article>
           ))}
         </div>
-      )}
-    </div>
+      </section>
+
+      <section className="addons-section" aria-labelledby="personal-addons-title">
+        <h2 id="personal-addons-title" className="addons-section-title">Your addons</h2>
+        <form className="addons-form" onSubmit={handleSubmit}>
+          <input
+            type="url"
+            className="addons-input"
+            placeholder="https://example.com/manifest.json"
+            value={manifestUrl}
+            onChange={(event) => setManifestUrl(event.target.value)}
+            disabled={submitting}
+            aria-label="Addon manifest URL"
+          />
+          <button type="submit" className="addons-submit" disabled={submitting}>
+            {submitting ? 'Checking...' : 'Add Addon'}
+          </button>
+        </form>
+        <p className="addons-help">Use a Stremio-compatible HTTPS manifest URL. Addons are stored locally and won't follow you to another browser or device.</p>
+
+        {error && <p className="addons-error" role="alert">{error}</p>}
+        {notice && <p className="addons-notice" role="status">{notice}</p>}
+
+        {loading ? (
+          <p className="addons-empty">Loading your addons...</p>
+        ) : addons.length === 0 ? (
+          <p className="addons-empty">You haven't added any personal addons.</p>
+        ) : (
+          <div className="addons-list">
+            {addons.map((addon) => (
+              <article className="addon-card" key={addon.id}>
+                <div className="addon-card-info">
+                  <h3 className="addon-card-name">{addon.name}</h3>
+                  {addon.description && <p className="addon-card-description">{addon.description}</p>}
+                  <p className="addon-card-url">{addon.manifestUrl}</p>
+                  {addon.unavailable && <p className="addons-warning">Manifest currently unavailable. It remains saved.</p>}
+                </div>
+                <button
+                  className="addon-card-remove"
+                  onClick={() => handleRemove(addon)}
+                  disabled={removingUrl === addon.manifestUrl}
+                  type="button"
+                >
+                  Remove
+                </button>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </main>
   )
 }
 
