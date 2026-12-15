@@ -2,13 +2,17 @@ export const BUILT_IN_ADDONS = [
   {
     id: 'builtin-cinemeta',
     name: 'Cinemeta',
+    description: 'Movie and series discovery',
+    role: 'Discovery',
     manifestUrl: 'https://v3-cinemeta.strem.io/manifest.json',
     permanent: true,
   },
   {
-    id: 'builtin-cncverse',
-    name: 'CNCVerse',
-    manifestUrl: 'https://cncverse.dpdns.org/u/p_0w1h8kl2m1r1eu/manifest.json',
+    id: 'builtin-homelabx',
+    name: 'HomelabX',
+    description: 'Built-in stream provider',
+    role: 'Streaming',
+    manifestUrl: 'https://mg.homelabx.qzz.io/manifest.json',
     permanent: true,
   },
 ]
@@ -70,6 +74,7 @@ function addonEndpoint(manifestUrl, resourcePath) {
   url.hash = ''
   return url.toString()
 }
+
 async function fetchAddonJson(url) {
   const response = await fetch(url, {
     headers: { Accept: 'application/json' },
@@ -79,8 +84,6 @@ async function fetchAddonJson(url) {
   return response.json()
 }
 
-// Read the actual catalogue declarations from Cinemeta's manifest, then query
-// its Stremio catalogue resource. The returned metas use IMDb IDs.
 export async function fetchCinemetaCatalogues() {
   const addon = BUILT_IN_ADDONS.find((item) => item.id === 'builtin-cinemeta')
   const manifest = await fetchAddonManifest(addon.manifestUrl)
@@ -94,15 +97,16 @@ export async function fetchCinemetaCatalogues() {
     const declared = catalogues.find((catalog) =>
       catalog.type === row.type && catalog.id === row.id
     )
-    if (!declared) return { ...row, items: [], error: 'Catalogue is not declared by Cinemeta.' }
+    if (!declared) return { ...row, items: [], error: 'This catalogue is not available right now.' }
 
-    const data = await fetchAddonJson(addonEndpoint(
-      addon.manifestUrl,
-      `catalog/${encodeURIComponent(row.type)}/${encodeURIComponent(row.id)}.json`
-    ))
-    return {
-      ...row,
-      items: Array.isArray(data.metas) ? data.metas : [],
+    try {
+      const data = await fetchAddonJson(addonEndpoint(
+        addon.manifestUrl,
+        `catalog/${encodeURIComponent(row.type)}/${encodeURIComponent(row.id)}.json`
+      ))
+      return { ...row, items: Array.isArray(data.metas) ? data.metas : [] }
+    } catch (error) {
+      return { ...row, items: [], error: error.message || 'Could not load this catalogue.' }
     }
   }))
 }
@@ -124,9 +128,9 @@ export async function fetchAddonStreams(type, imdbId) {
       if (!supportsStreams(manifest, type)) {
         return {
           addon_id: addon.id,
-          addon_name: manifest.name,
+          addon_name: addon.name || manifest.name,
           streams: [],
-          info: `This addon does not provide ${type} streams.`,
+          info: `This provider does not offer ${type} streams.`,
         }
       }
       const data = await fetchAddonJson(addonEndpoint(
@@ -135,7 +139,7 @@ export async function fetchAddonStreams(type, imdbId) {
       ))
       return {
         addon_id: addon.id,
-        addon_name: manifest.name,
+        addon_name: addon.name || manifest.name,
         streams: Array.isArray(data.streams) ? data.streams : [],
       }
     } catch (error) {
@@ -144,8 +148,8 @@ export async function fetchAddonStreams(type, imdbId) {
         addon_name: addon.name,
         streams: [],
         error: error.name === 'TimeoutError'
-          ? 'Addon request timed out.'
-          : error.message || 'Could not connect to this addon (it may block browser requests).',
+          ? 'The provider took too long to respond.'
+          : error.message || 'Could not connect to this provider. It may not allow browser requests.',
       }
     }
   }))

@@ -2,12 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BUILT_IN_ADDONS, isValidManifestUrl } from './addons.js'
 
-test('both configured addons are permanent built-ins', () => {
+test('Cinemeta and HomelabX are the permanent built-in addons', () => {
   assert.deepEqual(BUILT_IN_ADDONS.map((addon) => addon.manifestUrl), [
     'https://v3-cinemeta.strem.io/manifest.json',
-    'https://cncverse.dpdns.org/u/p_0w1h8kl2m1r1eu/manifest.json',
+    'https://mg.homelabx.qzz.io/manifest.json',
   ])
   assert.ok(BUILT_IN_ADDONS.every((addon) => addon.permanent))
+  assert.equal(BUILT_IN_ADDONS.some((addon) => /cncverse/i.test(addon.manifestUrl)), false)
 })
 
 test('accepts secure Stremio manifest URLs', () => {
