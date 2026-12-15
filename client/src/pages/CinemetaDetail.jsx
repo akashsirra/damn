@@ -35,6 +35,10 @@ function getStreamDiagnostics(stream) {
     proxyHeaderNames: Object.keys(headers),
     hasProxyHeaders: Object.keys(headers).length > 0,
     hasBehaviorHints: Boolean(stream.behaviorHints),
+    behaviorHintKeys: Object.keys(stream.behaviorHints || {}),
+    filename: stream.behaviorHints?.filename || stream.filename || 'Not declared',
+    notWebReady: Boolean(stream.behaviorHints?.notWebReady),
+    streamType: stream.type || 'Not declared',
   }
 }
 
@@ -129,6 +133,10 @@ function CinemetaDetail() {
             <p>Declared MIME type: {nowPlaying.diagnostics.mimeType}</p>
             <p>Provider request headers: {nowPlaying.diagnostics.hasProxyHeaders ? nowPlaying.diagnostics.proxyHeaderNames.join(', ') : 'None'}</p>
             <p>Behavior hints: {nowPlaying.diagnostics.hasBehaviorHints ? 'Present' : 'None'}</p>
+            <p>Behavior hint fields: {nowPlaying.diagnostics.behaviorHintKeys.length ? nowPlaying.diagnostics.behaviorHintKeys.join(', ') : 'None'}</p>
+            <p>Provider filename: {nowPlaying.diagnostics.filename}</p>
+            <p>Not web-ready: {nowPlaying.diagnostics.notWebReady ? 'Yes' : 'No'}</p>
+            <p>Stream type: {nowPlaying.diagnostics.streamType}</p>
           </div>
         </div>
       )}
