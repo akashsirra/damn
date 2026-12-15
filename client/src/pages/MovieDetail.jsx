@@ -154,7 +154,9 @@ function MovieDetail() {
                     const label = stream.title || stream.name || 'Unnamed stream'
                     return (
                       <li key={`${source.addon_id}-${index}`} className="source-stream-item">
-                        {isPlayableUrl(stream) ? (
+                        {stream.url && stream.behaviorHints?.notWebReady === true ? (
+                          <span className="source-stream-unlinked">{label} · Not playable in browser</span>
+                        ) : isPlayableUrl(stream) ? (
                           <button className="source-stream-play" onClick={() => handlePlay(stream, label)}>
                             ▶ {label}
                           </button>
