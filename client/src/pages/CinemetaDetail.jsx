@@ -16,6 +16,28 @@ function getPlaybackError(video) {
   return messages[code] || 'The stream failed to start. Check the stream URL, format, and provider requirements.'
 }
 
+function getStreamDiagnostics(stream) {
+  let host = 'Unknown'
+  let extension = 'Not identifiable'
+  try {
+    const url = new URL(stream.url)
+    host = url.hostname
+    const match = url.pathname.match(/\.([a-z0-9]{2,5})$/i)
+    if (match) extension = match[1].toLowerCase()
+  } catch {
+    // Keep safe fallback values for non-standard stream URLs.
+  }
+  const headers = stream.behaviorHints?.proxyHeaders?.request || {}
+  return {
+    host,
+    extension,
+    mimeType: stream.mimeType || 'Not declared',
+    proxyHeaderNames: Object.keys(headers),
+    hasProxyHeaders: Object.keys(headers).length > 0,
+    hasBehaviorHints: Boolean(stream.behaviorHints),
+  }
+}
+
 function CinemetaDetail() {
   const { type, id } = useParams()
   const [meta, setMeta] = useState(null)
@@ -100,9 +122,14 @@ function CinemetaDetail() {
           {playbackStatus && (
             <p className="source-error" role="status" aria-live="polite">{playbackStatus}</p>
           )}
-          {nowPlaying.hasProxyHeaders && (
-            <p className="source-empty">This stream requests provider-specific headers. Header-aware playback support is not yet enabled.</p>
-          )}
+          <div className="source-empty" aria-label="Stream diagnostics">
+            <strong>Stream diagnostics</strong>
+            <p>Host: {nowPlaying.diagnostics.host}</p>
+            <p>URL extension: {nowPlaying.diagnostics.extension}</p>
+            <p>Declared MIME type: {nowPlaying.diagnostics.mimeType}</p>
+            <p>Provider request headers: {nowPlaying.diagnostics.hasProxyHeaders ? nowPlaying.diagnostics.proxyHeaderNames.join(', ') : 'None'}</p>
+            <p>Behavior hints: {nowPlaying.diagnostics.hasBehaviorHints ? 'Present' : 'None'}</p>
+          </div>
         </div>
       )}
 
@@ -131,7 +158,7 @@ function CinemetaDetail() {
                           setNowPlaying({
                             url: stream.url,
                             label,
-                            hasProxyHeaders: Boolean(stream.behaviorHints?.proxyHeaders?.request),
+                            diagnostics: getStreamDiagnostics(stream),
                           })
                         }}
                       >▶ {label}</button>
