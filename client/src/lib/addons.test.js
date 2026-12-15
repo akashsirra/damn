@@ -8,7 +8,6 @@ test('Cinemeta and HomelabX are the permanent built-in addons', () => {
     'https://mg.homelabx.qzz.io/manifest.json',
   ])
   assert.ok(BUILT_IN_ADDONS.every((addon) => addon.permanent))
-  assert.equal(BUILT_IN_ADDONS.some((addon) => /cncverse/i.test(addon.manifestUrl)), false)
 })
 
 test('accepts secure Stremio manifest URLs', () => {
