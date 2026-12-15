@@ -5,6 +5,17 @@ import '../styles/moviedetail.css'
 
 const CINEMETA_BASE = 'https://v3-cinemeta.strem.io'
 
+function getPlaybackError(video) {
+  const code = video?.error?.code
+  const messages = {
+    1: 'Playback was aborted before the stream could start.',
+    2: 'A network error interrupted the stream. The host may be unreachable or blocking this request.',
+    3: 'The browser received media data but could not decode it.',
+    4: 'This stream format or URL is not supported by the current player.',
+  }
+  return messages[code] || 'The stream failed to start. Check the stream URL, format, and provider requirements.'
+}
+
 function CinemetaDetail() {
   const { type, id } = useParams()
   const [meta, setMeta] = useState(null)
@@ -13,6 +24,7 @@ function CinemetaDetail() {
   const [sourcesLoading, setSourcesLoading] = useState(true)
   const [error, setError] = useState('')
   const [nowPlaying, setNowPlaying] = useState(null)
+  const [playbackStatus, setPlaybackStatus] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -70,7 +82,27 @@ function CinemetaDetail() {
       {nowPlaying && (
         <div className="movie-player-block">
           <h2 className="movie-player-title">Now Playing: {nowPlaying.label}</h2>
-          <video className="movie-player-video" src={nowPlaying.url} controls autoPlay />
+          <video
+            key={nowPlaying.url}
+            className="movie-player-video"
+            src={nowPlaying.url}
+            controls
+            autoPlay
+            playsInline
+            preload="auto"
+            onLoadStart={() => setPlaybackStatus('Connecting to stream…')}
+            onWaiting={() => setPlaybackStatus('Waiting for media data…')}
+            onStalled={() => setPlaybackStatus('The stream host has stalled or stopped sending data.')}
+            onCanPlay={() => setPlaybackStatus('Stream is ready.')}
+            onPlaying={() => setPlaybackStatus('Playback started.')}
+            onError={(event) => setPlaybackStatus(getPlaybackError(event.currentTarget))}
+          />
+          {playbackStatus && (
+            <p className="source-error" role="status" aria-live="polite">{playbackStatus}</p>
+          )}
+          {nowPlaying.hasProxyHeaders && (
+            <p className="source-empty">This stream requests provider-specific headers. Header-aware playback support is not yet enabled.</p>
+          )}
         </div>
       )}
 
@@ -92,7 +124,17 @@ function CinemetaDetail() {
                   const link = stream.url || stream.externalUrl
                   return <li key={`${source.addon_id}-${index}`} className="source-stream-item">
                     {stream.url ? (
-                      <button className="source-stream-play" onClick={() => setNowPlaying({ url: stream.url, label })}>▶ {label}</button>
+                      <button
+                        className="source-stream-play"
+                        onClick={() => {
+                          setPlaybackStatus('Preparing stream…')
+                          setNowPlaying({
+                            url: stream.url,
+                            label,
+                            hasProxyHeaders: Boolean(stream.behaviorHints?.proxyHeaders?.request),
+                          })
+                        }}
+                      >▶ {label}</button>
                     ) : link ? (
                       <a href={link} className="source-stream-link" target="_blank" rel="noopener noreferrer">{label}</a>
                     ) : <span className="source-stream-unlinked">{label}</span>}
