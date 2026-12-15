@@ -62,13 +62,14 @@ export async function fetchAddonManifest(manifestUrl) {
 
 function addonEndpoint(manifestUrl, resourcePath) {
   const url = new URL(manifestUrl)
-  const basePath = url.pathname.replace(/\\/manifest\\.json\\/?$/i, '').replace(/\\/$/, '')
-  url.pathname = `${basePath}/${resourcePath.replace(/^\\//, '')}`
+  const marker = url.pathname.toLowerCase().lastIndexOf('/manifest.json')
+  const basePath = marker >= 0 ? url.pathname.slice(0, marker) : url.pathname
+  const cleanResourcePath = resourcePath.startsWith('/') ? resourcePath.slice(1) : resourcePath
+  url.pathname = `${basePath}/${cleanResourcePath}`
   url.search = ''
   url.hash = ''
   return url.toString()
 }
-
 async function fetchAddonJson(url) {
   const response = await fetch(url, {
     headers: { Accept: 'application/json' },
