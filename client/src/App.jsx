@@ -5,6 +5,7 @@ import MovieDetail from './pages/MovieDetail.jsx'
 import CinemetaDetail from './pages/CinemetaDetail.jsx'
 import ManageAddons from './pages/ManageAddons.jsx'
 import SearchResults from './pages/SearchResults.jsx'
+import PlaybackCheck from './pages/PlaybackCheck.jsx'
 
 function App() {
   return (
@@ -15,6 +16,7 @@ function App() {
         <Route path="/movie/:id" element={<MovieDetail />} />
         <Route path="/title/:type/:id" element={<CinemetaDetail />} />
         <Route path="/addons" element={<ManageAddons />} />
+        <Route path="/playback-check" element={<PlaybackCheck />} />
         <Route path="/search" element={<SearchResults />} />
       </Routes>
     </>

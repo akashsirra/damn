@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   BUILT_IN_ADDONS,
   fetchAddonManifest,
@@ -153,7 +154,7 @@ function ManageAddons() {
           </div>
         )}
       </section>
-      <p className="addons-footnote">DAMN does not host or provide media. Availability and playback depend on the providers you choose.</p>
+      <p className="addons-footnote">DAMN does not host catalogue media. Availability and playback depend on the providers you choose. <Link to="/playback-check">Run a playback check</Link></p>
     </main>
   )
 }
