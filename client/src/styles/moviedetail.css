@@ -295,3 +295,28 @@
     padding-inline: 1rem;
   }
 }
+
+.movie-episode-label {
+  display: block;
+  color: var(--color-gold-light);
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.movie-episode-select {
+  display: block;
+  box-sizing: border-box;
+  min-height: 44px;
+  width: min(100%, 32rem);
+  padding: 0.5rem;
+  font: inherit;
+  color: var(--color-cream);
+  background: var(--color-maroon);
+  border: 1px solid var(--color-teal);
+  border-radius: var(--radius-card);
+}
+
+.movie-episode-select:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 3px;
+}
