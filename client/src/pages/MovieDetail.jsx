@@ -1,24 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { fetchMovieStreams } from '../lib/addons.js'
+import StreamOption from '../components/StreamOption.jsx'
+import StreamPlayer from '../components/StreamPlayer.jsx'
 import '../styles/moviedetail.css'
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://damn-server.onrender.com'
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w500'
-
-function getStreamLink(stream) {
-  if (stream.url) return stream.url
-  if (stream.externalUrl) return stream.externalUrl
-  if (stream.infoHash) {
-    const dn = encodeURIComponent(stream.title || stream.name || 'stream')
-    return `magnet:?xt=urn:btih:${stream.infoHash}&dn=${dn}`
-  }
-  return null
-}
-
-function isPlayableUrl(stream) {
-  return Boolean(stream.url)
-}
 
 function MovieDetailSkeleton() {
   return (
@@ -47,7 +35,6 @@ function MovieDetail() {
   const [sourcesLoading, setSourcesLoading] = useState(true)
   const [nowPlaying, setNowPlaying] = useState(null)
   const [error, setError] = useState(null)
-  const playerRef = useRef(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -58,6 +45,7 @@ function MovieDetail() {
         setSourcesLoading(true)
         setError(null)
         setMovie(null)
+        setNowPlaying(null)
         setSources([])
 
         const res = await fetch(`${API_URL}/api/tmdb/movie/${id}`, { signal: controller.signal })
@@ -89,12 +77,6 @@ function MovieDetail() {
     return () => controller.abort()
   }, [id])
 
-  function handlePlay(stream, label) {
-    if (!stream?.url) return
-    setNowPlaying({ url: stream.url, label })
-    setTimeout(() => playerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
-  }
-
   if (loading) return <MovieDetailSkeleton />
   if (error) return <div className="loading-screen">Error: {error}</div>
   if (!movie) return <div className="loading-screen">Movie not found.</div>
@@ -120,12 +102,7 @@ function MovieDetail() {
         </div>
       </div>
 
-      {nowPlaying && (
-        <div className="movie-player-block" ref={playerRef}>
-          <h2 className="movie-player-title">Now Playing: {nowPlaying.label}</h2>
-          <video className="movie-player-video" src={nowPlaying.url} controls autoPlay />
-        </div>
-      )}
+      {nowPlaying && <StreamPlayer key={nowPlaying.revision} {...nowPlaying} onClose={() => setNowPlaying(null)} />}
 
       <div className="movie-detail-sources">
         <h2 className="movie-detail-sources-title">Sources</h2>
@@ -149,27 +126,13 @@ function MovieDetail() {
                 <p className="source-empty">No streams found from this addon.</p>
               ) : (
                 <ul className="source-stream-list">
-                  {source.streams.map((stream, index) => {
-                    const link = getStreamLink(stream)
-                    const label = stream.title || stream.name || 'Unnamed stream'
-                    return (
-                      <li key={`${source.addon_id}-${index}`} className="source-stream-item">
-                        {stream.url && stream.behaviorHints?.notWebReady === true ? (
-                          <span className="source-stream-unlinked">{label} · Not playable in browser</span>
-                        ) : isPlayableUrl(stream) ? (
-                          <button className="source-stream-play" onClick={() => handlePlay(stream, label)}>
-                            ▶ {label}
-                          </button>
-                        ) : link ? (
-                          <a href={link} className="source-stream-link" target="_blank" rel="noopener noreferrer">
-                            {label}
-                          </a>
-                        ) : (
-                          <span className="source-stream-unlinked">{label}</span>
-                        )}
-                      </li>
-                    )
-                  })}
+                  {source.streams.map((stream, index) => (
+                    <li key={`${source.addon_id}-${index}`} className="source-stream-item">
+                      <StreamOption stream={stream} onPlay={(url, label) => setNowPlaying((previous) => ({
+                        url, label, revision: (previous?.revision ?? 0) + 1,
+                      }))} />
+                    </li>
+                  ))}
                 </ul>
               )}
             </div>
