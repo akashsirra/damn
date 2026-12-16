@@ -2,26 +2,26 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import MovieCard from '../components/MovieCard.jsx'
 import MovieCardSkeleton from '../components/MovieCardSkeleton.jsx'
+import { searchMetadata } from '../lib/metadataSearch.js'
 import '../styles/searchresults.css'
 
 function SearchQuery({ query }) {
   const [results, setResults] = useState([])
   const [loading, setLoading] = useState(Boolean(query))
+  const [unavailable, setUnavailable] = useState(false)
 
   useEffect(() => {
     if (!query) return undefined
     const controller = new AbortController()
     async function fetchResults() {
       try {
-        const res = await fetch(
-          `https://damn-server.onrender.com/api/tmdb/search?query=${encodeURIComponent(query)}`,
-          { signal: controller.signal }
-        )
-        if (!res.ok) throw new Error(`Search request failed (${res.status})`)
-        const data = await res.json()
-        if (!controller.signal.aborted) setResults(Array.isArray(data.results) ? data.results : [])
-      } catch (err) {
-        if (!controller.signal.aborted) console.error('Failed to fetch search results', err)
+        const items = await searchMetadata(query, {
+          signal: controller.signal,
+          legacyBase: import.meta.env.VITE_API_URL || undefined,
+        })
+        if (!controller.signal.aborted) setResults(items)
+      } catch {
+        if (!controller.signal.aborted) setUnavailable(true)
       } finally {
         if (!controller.signal.aborted) setLoading(false)
       }
@@ -40,12 +40,14 @@ function SearchQuery({ query }) {
             <MovieCardSkeleton key={i} />
           ))}
         </div>
+      ) : unavailable ? (
+        <p className="search-empty" role="status">Search is unavailable right now. Try again shortly.</p>
       ) : results.length === 0 ? (
-        <p className="search-empty">No movies found.</p>
+        <p className="search-empty">No movies or series found.</p>
       ) : (
         <div className="search-grid">
           {results.map((movie) => (
-            <MovieCard key={movie.id} movie={movie} />
+            <MovieCard key={`${movie.type || 'movie'}:${movie.id}`} movie={movie} />
           ))}
         </div>
       )}
