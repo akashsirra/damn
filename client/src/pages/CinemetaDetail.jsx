@@ -1,46 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { fetchAddonStreams } from '../lib/addons.js'
+import StreamOption from '../components/StreamOption.jsx'
+import StreamPlayer from '../components/StreamPlayer.jsx'
 import '../styles/moviedetail.css'
 
 const CINEMETA_BASE = 'https://v3-cinemeta.strem.io'
-
-function getPlaybackError(video) {
-  const code = video?.error?.code
-  const messages = {
-    1: 'Playback was aborted before the stream could start.',
-    2: 'A network error interrupted the stream. The host may be unreachable or blocking this request.',
-    3: 'The browser received media data but could not decode it.',
-    4: 'This stream format or URL is not supported by the current player.',
-  }
-  return messages[code] || 'The stream failed to start. Check the stream URL, format, and provider requirements.'
-}
-
-function getStreamDiagnostics(stream) {
-  let host = 'Unknown'
-  let extension = 'Not identifiable'
-  try {
-    const url = new URL(stream.url)
-    host = url.hostname
-    const match = url.pathname.match(/\.([a-z0-9]{2,5})$/i)
-    if (match) extension = match[1].toLowerCase()
-  } catch {
-    // Keep safe fallback values for non-standard stream URLs.
-  }
-  const headers = stream.behaviorHints?.proxyHeaders?.request || {}
-  return {
-    host,
-    extension,
-    mimeType: stream.mimeType || 'Not declared',
-    proxyHeaderNames: Object.keys(headers),
-    hasProxyHeaders: Object.keys(headers).length > 0,
-    hasBehaviorHints: Boolean(stream.behaviorHints),
-    behaviorHintKeys: Object.keys(stream.behaviorHints || {}),
-    filename: stream.behaviorHints?.filename || stream.filename || 'Not declared',
-    notWebReady: Boolean(stream.behaviorHints?.notWebReady),
-    streamType: stream.type || 'Not declared',
-  }
-}
 
 function CinemetaDetail() {
   const { type, id } = useParams()
@@ -50,7 +15,7 @@ function CinemetaDetail() {
   const [sourcesLoading, setSourcesLoading] = useState(true)
   const [error, setError] = useState('')
   const [nowPlaying, setNowPlaying] = useState(null)
-  const [playbackStatus, setPlaybackStatus] = useState('')
+
 
   useEffect(() => {
     const controller = new AbortController()
@@ -59,6 +24,7 @@ function CinemetaDetail() {
         setLoading(true)
         setSourcesLoading(true)
         setError('')
+        setNowPlaying(null)
         const response = await fetch(
           `${CINEMETA_BASE}/meta/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`,
           { signal: controller.signal, headers: { Accept: 'application/json' } }
@@ -105,41 +71,7 @@ function CinemetaDetail() {
         </div>
       </div>
 
-      {nowPlaying && (
-        <div className="movie-player-block">
-          <h2 className="movie-player-title">Now Playing: {nowPlaying.label}</h2>
-          <video
-            key={nowPlaying.url}
-            className="movie-player-video"
-            src={nowPlaying.url}
-            controls
-            autoPlay
-            playsInline
-            preload="auto"
-            onLoadStart={() => setPlaybackStatus('Connecting to stream…')}
-            onWaiting={() => setPlaybackStatus('Waiting for media data…')}
-            onStalled={() => setPlaybackStatus('The stream host has stalled or stopped sending data.')}
-            onCanPlay={() => setPlaybackStatus('Stream is ready.')}
-            onPlaying={() => setPlaybackStatus('Playback started.')}
-            onError={(event) => setPlaybackStatus(getPlaybackError(event.currentTarget))}
-          />
-          {playbackStatus && (
-            <p className="source-error" role="status" aria-live="polite">{playbackStatus}</p>
-          )}
-          <div className="source-empty" aria-label="Stream diagnostics">
-            <strong>Stream diagnostics</strong>
-            <p>Host: {nowPlaying.diagnostics.host}</p>
-            <p>URL extension: {nowPlaying.diagnostics.extension}</p>
-            <p>Declared MIME type: {nowPlaying.diagnostics.mimeType}</p>
-            <p>Provider request headers: {nowPlaying.diagnostics.hasProxyHeaders ? nowPlaying.diagnostics.proxyHeaderNames.join(', ') : 'None'}</p>
-            <p>Behavior hints: {nowPlaying.diagnostics.hasBehaviorHints ? 'Present' : 'None'}</p>
-            <p>Behavior hint fields: {nowPlaying.diagnostics.behaviorHintKeys.length ? nowPlaying.diagnostics.behaviorHintKeys.join(', ') : 'None'}</p>
-            <p>Provider filename: {nowPlaying.diagnostics.filename}</p>
-            <p>Not web-ready: {nowPlaying.diagnostics.notWebReady ? 'Yes' : 'No'}</p>
-            <p>Stream type: {nowPlaying.diagnostics.streamType}</p>
-          </div>
-        </div>
-      )}
+      {nowPlaying && <StreamPlayer key={nowPlaying.revision} {...nowPlaying} onClose={() => setNowPlaying(null)} />}
 
       <div className="movie-detail-sources">
         <h2 className="movie-detail-sources-title">Sources</h2>
@@ -154,29 +86,13 @@ function CinemetaDetail() {
               : source.info ? <p className="source-empty">{source.info}</p>
               : source.streams.length === 0 ? <p className="source-empty">No streams found.</p>
               : <ul className="source-stream-list">
-                {source.streams.map((stream, index) => {
-                  const label = stream.title || stream.name || 'Unnamed stream'
-                  const link = stream.url || stream.externalUrl
-                  return <li key={`${source.addon_id}-${index}`} className="source-stream-item">
-                    {stream.url && stream.behaviorHints?.notWebReady === true ? (
-                      <span className="source-stream-unlinked">{label} · Not playable in browser</span>
-                    ) : stream.url ? (
-                      <button
-                        className="source-stream-play"
-                        onClick={() => {
-                          setPlaybackStatus('Preparing stream…')
-                          setNowPlaying({
-                            url: stream.url,
-                            label,
-                            diagnostics: getStreamDiagnostics(stream),
-                          })
-                        }}
-                      >▶ {label}</button>
-                    ) : link ? (
-                      <a href={link} className="source-stream-link" target="_blank" rel="noopener noreferrer">{label}</a>
-                    ) : <span className="source-stream-unlinked">{label}</span>}
+                {source.streams.map((stream, index) => (
+                  <li key={`${source.addon_id}-${index}`} className="source-stream-item">
+                    <StreamOption stream={stream} onPlay={(url, label) => setNowPlaying((previous) => ({
+                      url, label, revision: (previous?.revision ?? 0) + 1,
+                    }))} />
                   </li>
-                })}
+                ))}
               </ul>}
           </div>
         ))}
