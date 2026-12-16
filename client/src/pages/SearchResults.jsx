@@ -4,33 +4,30 @@ import MovieCard from '../components/MovieCard.jsx'
 import MovieCardSkeleton from '../components/MovieCardSkeleton.jsx'
 import '../styles/searchresults.css'
 
-function SearchResults() {
-  const [searchParams] = useSearchParams()
-  const query = searchParams.get('query') || ''
+function SearchQuery({ query }) {
   const [results, setResults] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(Boolean(query))
 
   useEffect(() => {
-    if (!query) {
-      setResults([])
-      setLoading(false)
-      return
-    }
-    setLoading(true)
+    if (!query) return undefined
+    const controller = new AbortController()
     async function fetchResults() {
       try {
         const res = await fetch(
-          `https://damn-server.onrender.com/api/tmdb/search?query=${encodeURIComponent(query)}`
+          `https://damn-server.onrender.com/api/tmdb/search?query=${encodeURIComponent(query)}`,
+          { signal: controller.signal }
         )
+        if (!res.ok) throw new Error(`Search request failed (${res.status})`)
         const data = await res.json()
-        setResults(data.results || [])
+        if (!controller.signal.aborted) setResults(Array.isArray(data.results) ? data.results : [])
       } catch (err) {
-        console.error('Failed to fetch search results', err)
+        if (!controller.signal.aborted) console.error('Failed to fetch search results', err)
       } finally {
-        setLoading(false)
+        if (!controller.signal.aborted) setLoading(false)
       }
     }
     fetchResults()
+    return () => controller.abort()
   }, [query])
 
   return (
@@ -56,4 +53,8 @@ function SearchResults() {
   )
 }
 
-export default SearchResults
+export default function SearchResults() {
+  const [searchParams] = useSearchParams()
+  const query = searchParams.get('query') || ''
+  return <SearchQuery key={query} query={query} />
+}
