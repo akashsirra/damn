@@ -18,9 +18,13 @@
   display: flex;
   gap: 1.5rem;
   padding: 1.5rem;
-  margin-top: -80px;
   position: relative;
   z-index: 1;
+}
+
+.movie-detail-backdrop + .movie-detail-info,
+.movie-detail-skeleton-backdrop + .movie-detail-info {
+  margin-top: -80px;
 }
 
 .movie-detail-poster {
@@ -272,6 +276,10 @@
     align-items: flex-start;
     padding: 1rem;
     gap: 0.8rem;
+  }
+
+  .movie-detail-backdrop + .movie-detail-info,
+  .movie-detail-skeleton-backdrop + .movie-detail-info {
     margin-top: -42px;
   }
 
