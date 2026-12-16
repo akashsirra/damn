@@ -2,35 +2,32 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import MovieCard from '../components/MovieCard.jsx'
 import MovieCardSkeleton from '../components/MovieCardSkeleton.jsx'
+import { searchMetadata } from '../lib/metadataSearch.js'
 import '../styles/searchresults.css'
 
-function SearchResults() {
-  const [searchParams] = useSearchParams()
-  const query = searchParams.get('query') || ''
+function SearchQuery({ query }) {
   const [results, setResults] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(Boolean(query))
+  const [unavailable, setUnavailable] = useState(false)
 
   useEffect(() => {
-    if (!query) {
-      setResults([])
-      setLoading(false)
-      return
-    }
-    setLoading(true)
+    if (!query) return undefined
+    const controller = new AbortController()
     async function fetchResults() {
       try {
-        const res = await fetch(
-          `https://damn-server.onrender.com/api/tmdb/search?query=${encodeURIComponent(query)}`
-        )
-        const data = await res.json()
-        setResults(data.results || [])
-      } catch (err) {
-        console.error('Failed to fetch search results', err)
+        const items = await searchMetadata(query, {
+          signal: controller.signal,
+          legacyBase: import.meta.env.VITE_API_URL || undefined,
+        })
+        if (!controller.signal.aborted) setResults(items)
+      } catch {
+        if (!controller.signal.aborted) setUnavailable(true)
       } finally {
-        setLoading(false)
+        if (!controller.signal.aborted) setLoading(false)
       }
     }
     fetchResults()
+    return () => controller.abort()
   }, [query])
 
   return (
@@ -43,12 +40,14 @@ function SearchResults() {
             <MovieCardSkeleton key={i} />
           ))}
         </div>
+      ) : unavailable ? (
+        <p className="search-empty" role="status">Search is unavailable right now. Try again shortly.</p>
       ) : results.length === 0 ? (
-        <p className="search-empty">No movies found.</p>
+        <p className="search-empty">No movies or series found.</p>
       ) : (
         <div className="search-grid">
           {results.map((movie) => (
-            <MovieCard key={movie.id} movie={movie} />
+            <MovieCard key={`${movie.type || 'movie'}:${movie.id}`} movie={movie} />
           ))}
         </div>
       )}
@@ -56,4 +55,8 @@ function SearchResults() {
   )
 }
 
-export default SearchResults
+export default function SearchResults() {
+  const [searchParams] = useSearchParams()
+  const query = searchParams.get('query') || ''
+  return <SearchQuery key={query} query={query} />
+}
