@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import MovieRow from '../components/MovieRow.jsx'
 import MovieCardSkeleton from '../components/MovieCardSkeleton.jsx'
@@ -17,29 +17,35 @@ function SkeletonRow({ title }) {
 }
 
 function Home() {
-  const [catalogues, setCatalogues] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const [completed, setCompleted] = useState(null)
+  const current = completed?.attempt === attempt ? completed : null
+  const loading = !current
+  const catalogues = current?.catalogues || []
+  const error = current?.error || ''
 
-  const loadCatalogues = useCallback(async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const rows = await fetchCinemetaCatalogues()
-      setCatalogues(rows)
-      if (rows.every((row) => row.items.length === 0)) {
-        setError('The catalogue is taking a break. Try again in a moment.')
+  useEffect(() => {
+    let active = true
+    async function loadCatalogues() {
+      try {
+        const rows = await fetchCinemetaCatalogues()
+        if (!active) return
+        setCompleted({
+          attempt,
+          catalogues: rows,
+          error: rows.every((row) => row.items.length === 0)
+            ? 'The catalogue is taking a break. Try again in a moment.'
+            : '',
+        })
+      } catch (err) {
+        if (active) {
+          setCompleted({ attempt, catalogues: [], error: err.message || 'We could not reach the discovery service.' })
+        }
       }
-    } catch (err) {
-      setError(err.message || 'We could not reach the discovery service.')
-      setCatalogues([])
-    } finally {
-      setLoading(false)
     }
-  }, [])
-
-  useEffect(() => { loadCatalogues() }, [loadCatalogues, attempt])
+    loadCatalogues()
+    return () => { active = false }
+  }, [attempt])
 
   return (
     <main className="home-page">

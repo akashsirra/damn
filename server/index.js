@@ -19,9 +19,10 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/tmdb', require('./routes/tmdb'))
 
-// Addons are fetched directly by each visitor's browser. Do not expose the
-// former shared-database addon installer or server-side arbitrary URL proxy:
-// that design mixed users' addons and created an SSRF risk.
+// Safe read compatibility for older clients; these routes never use the
+// former shared addon database and never fetch an addon URL on the server.
+require('./routes/legacyAddonCompatibility')(app)
+
 app.use('/api', (req, res) => {
   res.status(404).json({ error: 'API route not found' })
 })
